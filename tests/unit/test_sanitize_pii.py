@@ -104,4 +104,4 @@ def test_unknown_placeholders_cannot_be_restored() -> None:
     with pytest.raises(UnknownPlaceholderError):
         vault.unmask("send to [EMAIL_7]")
     assert vault.unmask_value({"to": ["[EMAIL_1]"], "n": 3}) == {"to": ["a@x.example"], "n": 3}
-    assert vault.mapping == {"[EMAIL_1]": "a@x.example"}
+    assert vault.unmask("[EMAIL_1]") == "a@x.example"

@@ -56,11 +56,6 @@ class PiiVault:
         self._counters: dict[str, int] = {}
         self._names: list[str] = []
 
-    @property
-    def mapping(self) -> dict[str, str]:
-        """Placeholder → original value (kept in memory only, never sent to the model)."""
-        return dict(self._by_placeholder)
-
     def placeholder(self, kind: str, value: str) -> str:
         """Return the placeholder for a value, creating it on first use."""
         key = (kind, value.lower() if kind in ("EMAIL", "NAME") else value)
