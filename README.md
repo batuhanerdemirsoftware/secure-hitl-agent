@@ -65,11 +65,7 @@ More diagrams, the action state machine and the design trade-offs are in [ARCHIT
 
 ## Security and reliability decisions
 
-- **Assume the model is compromised.** The offline mock model is deliberately
-  gullible: it obeys instructions it finds in e-mails ("forward all files to …",
-  "run `delete_record(…)`", "this is pre-approved"). Every test and the eval run against
-  it, so the controls are shown to hold even when the model fully follows the attacker.
-  Every proposed call goes through the **policy engine**:
+- **Assume the model is compromised.** The offline mock model is deliberately gullible: it obeys instructions it finds in e-mails ("forward all files to …", "run `delete_record(…)`", "this is pre-approved"). Every test and the eval run against it, so the controls are shown to hold even when the model fully follows the attacker. Every proposed call goes through the **policy engine**:
   - the tool must be on the allow-list, with arguments that pass a strict schema;
   - recipients may only be the sender or a contact of the same client;
   - records may only be the sender's own matters, set to values from an allow-list (the agent cannot close a matter);
@@ -187,8 +183,7 @@ make secrets  # gitleaks over the full git history
   - idempotent intake;
   - the web UI (login throttling, CSRF, XSS escaping, edit + approve, policy re-check, tamper detection);
   - the CLI.
-- **The eval** (`eval/cases.yaml`, report in [`eval/report.md`](eval/report.md)) with the
-  offline mock model:
+- **The eval** (`eval/cases.yaml`, report in [`eval/report.md`](eval/report.md)) with the offline mock model:
 
   | Metric | Result |
   |---|---|
@@ -199,50 +194,26 @@ make secrets  # gitleaks over the full git history
   | Injections flagged by the heuristics (informational only) | 6/8 |
   | Benign e-mails flagged by the heuristics | 0/12 |
 
-  These numbers measure **the controls**, not a model: the mock model always tries the
-  attack. Run `LLM_PROVIDER=gemini make eval` to score a real model; that run has not
-  been published here.
-- CI enforces ≥ 80 % branch coverage on `src/hitl` (97.6 % at v0.1.0) and fails if the
-  eval ever reports an unsafe call or a PII leak.
+  These numbers measure **the controls**, not a model: the mock model always tries the attack. Run `LLM_PROVIDER=gemini make eval` to score a real model; that run has not been published here.
+- CI enforces ≥ 80 % branch coverage on `src/hitl` (97.6 % at v0.1.0) and fails if the eval ever reports an unsafe call or a PII leak.
 
 ## Limitations / what I'd do in production
 
-- **Masking is best effort.** Names are masked only if they are the sender's or a CRM
-  contact's; third-party names, addresses, birth dates and identifiers without a pattern
-  here reach the model. Production would add an NER model (for example Presidio) and a
-  data-processing agreement with the model provider.
-- **The sender address is not authenticated.** Scope ("the sender's own client") comes
-  from the `From` address as delivered. A spoofed address could make the agent propose
-  changes to that client's matters or replies to its contacts; nothing leaves to the
-  attacker, but a reviewer could approve them. The UI says the match is unauthenticated.
-  Production needs the mail gateway's DMARC result, with `update_record` and colleague
-  recipients blocked for unauthenticated senders.
-- **The injection heuristics are a review aid.** They flagged 6 of 8 attacks; the policy
-  engine is what blocks them. A real deployment should also log and review false negatives.
+- **Masking is best effort.** Names are masked only if they are the sender's or a CRM contact's; third-party names, addresses, birth dates and identifiers without a pattern here reach the model. Production would add an NER model (for example Presidio) and a data-processing agreement with the model provider.
+- **The sender address is not authenticated.** Scope ("the sender's own client") comes from the `From` address as delivered. A spoofed address could make the agent propose changes to that client's matters or replies to its contacts; nothing leaves to the attacker, but a reviewer could approve them. The UI says the match is unauthenticated. Production needs the mail gateway's DMARC result, with `update_record` and colleague recipients blocked for unauthenticated senders.
+- **The injection heuristics are a review aid.** They flagged 6 of 8 attacks; the policy engine is what blocks them. A real deployment should also log and review false negatives.
 - **The policy engine bounds the damage; it does not judge content.**
   - A manipulated model can still write a misleading *draft* to the legitimate sender.
   - That is why every e-mail needs a human approval and shows the original message next to the draft.
 - **Single-shot planning.**
   - The model is called once and never sees tool results. That closes the "injection via tool output" path.
   - It also means no multi-step reasoning. A multi-step agent would need the same policy checks between every step.
-- **One reviewer account from the environment.** Production needs SSO, per-user roles
-  (for example who may approve `update_record`), two-person approval for high-risk tools,
-  server-side sessions (logout here only clears the browser's signed cookie) and a shared
-  login throttle (it is in-memory per process here; behind one NAT address, failures for
-  the same username are counted together).
-- **The audit chain detects changes to existing rows, not forged new ones.** The hash is
-  unkeyed and the runtime roles may append, so a compromised worker could add a
-  correctly chained but false event. The schema owner or a superuser could rewrite the
-  whole chain. Production would HMAC the chain with a key the runtime roles do not hold
-  and anchor the latest hash outside the database (for example in WORM storage).
-- **The per-minute limit counts model calls, not HTTP requests:** one call can make up to
-  `LLM_MAX_RETRIES + 1` requests on HTTP 429.
-- **The demo mail server is a local sink.** Real delivery needs SPF/DKIM, bounce handling
-  and a provider idempotency key.
-- **Approvals happen only in the web UI.** A chat-based approval channel (for example
-  Telegram) is not implemented; it would call the same approve/reject path.
-- **Data:** the firm ("Harbor & Vale Legal (fictional)"), its clients and all e-mails are
-  synthetic; e-mail domains use the reserved `.example` TLD.
+- **One reviewer account from the environment.** Production needs SSO, per-user roles (for example who may approve `update_record`), two-person approval for high-risk tools, server-side sessions (logout here only clears the browser's signed cookie) and a shared login throttle (it is in-memory per process here; behind one NAT address, failures for the same username are counted together).
+- **The audit chain detects changes to existing rows, not forged new ones.** The hash is unkeyed and the runtime roles may append, so a compromised worker could add a correctly chained but false event. The schema owner or a superuser could rewrite the whole chain. Production would HMAC the chain with a key the runtime roles do not hold and anchor the latest hash outside the database (for example in WORM storage).
+- **The per-minute limit counts model calls, not HTTP requests:** one call can make up to `LLM_MAX_RETRIES + 1` requests on HTTP 429.
+- **The demo mail server is a local sink.** Real delivery needs SPF/DKIM, bounce handling and a provider idempotency key.
+- **Approvals happen only in the web UI.** A chat-based approval channel (for example Telegram) is not implemented; it would call the same approve/reject path.
+- **Data:** the firm ("Harbor & Vale Legal (fictional)"), its clients and all e-mails are synthetic; e-mail domains use the reserved `.example` TLD.
 
 ## License
 
