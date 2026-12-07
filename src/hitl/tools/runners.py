@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 import smtplib
-from collections.abc import Callable
+from collections.abc import Buffer, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from email.message import EmailMessage
@@ -25,31 +25,75 @@ class TransientToolError(ToolError):
     """A tool failed in a way worth retrying (network, SMTP 4xx)."""
 
 
+class AmbiguousToolError(ToolError):
+    """The outcome is unknown (the side effect may have happened): a human must check."""
+
+
 class Mailer(Protocol):
     """Sends one e-mail."""
 
     def send(self, msg: EmailMessage) -> None:
-        """Deliver the message or raise `ToolError` / `TransientToolError`."""
+        """Deliver the message or raise a `ToolError` subclass."""
         ...
 
 
+class _TrackedSMTP(smtplib.SMTP):
+    """Remembers whether the message content was handed to the server."""
+
+    data_started = False
+
+    def data(self, msg: Buffer | str) -> tuple[int, bytes]:
+        self.data_started = True
+        return super().data(msg)
+
+
+def _refused(exc: smtplib.SMTPRecipientsRefused) -> ToolError:
+    codes = [code for code, _ in exc.recipients.values()]
+    if codes and all(400 <= code < 500 for code in codes):
+        return TransientToolError(f"SMTP recipients refused {codes}")
+    return ToolError(f"SMTP recipients refused {codes}")
+
+
 class SmtpMailer:
-    """Plain SMTP delivery (the compose stack points it at a local mail sink)."""
+    """Plain SMTP delivery (the compose stack points it at a local mail sink).
+
+    Errors are classified by phase, so a message is never re-sent automatically after
+    the server may already have accepted it:
+    * an explicit refusal (4xx/5xx reply) means nothing was accepted: 4xx is transient,
+      5xx permanent;
+    * a network error before DATA is transient (nothing was handed over yet);
+    * a network error during or after DATA is ambiguous: the action becomes `unknown`;
+    * a failing QUIT after the message was accepted is ignored.
+    """
 
     def __init__(self, host: str, port: int, timeout: float) -> None:
         self.host, self.port, self.timeout = host, port, timeout
 
     def send(self, msg: EmailMessage) -> None:
-        """Send via SMTP, mapping 4xx/network errors to transient and 5xx to permanent."""
+        """Send one message; raise `ToolError`, `TransientToolError` or `AmbiguousToolError`."""
+        smtp = _TrackedSMTP(timeout=self.timeout)
         try:
-            with smtplib.SMTP(self.host, self.port, timeout=self.timeout) as smtp:
-                smtp.send_message(msg)
+            smtp.connect(self.host, self.port)
+            smtp.send_message(msg)
+        except smtplib.SMTPRecipientsRefused as exc:
+            smtp.close()
+            raise _refused(exc) from exc
         except smtplib.SMTPResponseException as exc:
+            smtp.close()
             if 400 <= exc.smtp_code < 500:
                 raise TransientToolError(f"SMTP {exc.smtp_code}") from exc
             raise ToolError(f"SMTP {exc.smtp_code}") from exc
-        except (smtplib.SMTPException, OSError) as exc:  # includes timeouts
+        except (smtplib.SMTPException, OSError) as exc:  # includes timeouts and disconnects
+            smtp.close()
+            if smtp.data_started:
+                raise AmbiguousToolError(
+                    f"connection lost after the message was sent: {type(exc).__name__}"
+                ) from exc
             raise TransientToolError(f"SMTP unavailable: {type(exc).__name__}") from exc
+        try:
+            smtp.quit()
+        except (smtplib.SMTPException, OSError):
+            smtp.close()  # the message was accepted; a failed QUIT changes nothing
 
 
 @dataclass(frozen=True)

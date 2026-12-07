@@ -22,7 +22,7 @@ A small agent for the intake desk of a fictional law firm. It reads incoming e-m
   - The reviewer can edit a reply before approving it, or reject it.
 - **Security controls live in code and in the database, not in the prompt:**
   - tool allow-list and per-tool argument rules;
-  - PII masking before every model call;
+  - masking of detected personal data before every model call;
   - rate and daily token limits;
   - a hash-chained audit log of every model call, policy decision, approval and execution;
   - a PostgreSQL trigger that lets only the reviewer role approve an action.
@@ -74,10 +74,12 @@ More diagrams, the action state machine and the design trade-offs are in [ARCHIT
   - recipients may only be the sender or a contact of the same client;
   - records may only be the sender's own matters, set to values from an allow-list (the agent cannot close a matter);
   - each tool has a per-request cap.
-- **The model never sees personal data.**
-  - E-mails, phone numbers, IBANs (checksum-validated), card numbers (Luhn) and known names are replaced with placeholders such as `[EMAIL_1]` before the call.
+- **Detected personal data is masked before the model sees it.**
+  - E-mails, phone numbers, IBANs (checksum-validated), card numbers (Luhn), SSNs and the CRM's names are replaced with placeholders such as `[EMAIL_1]` before the call.
+  - Masking runs on the full text and truncation afterwards, so a value cut at the length limit never reaches the model half-masked.
   - Placeholders are restored only for *this* request, so a forged `[EMAIL_7]` cannot reach anyone.
-  - Hidden content (HTML comments, zero-width characters) is removed before the model sees it.
+  - Detection is pattern- and list-based, so it is best effort: see the limitations.
+  - Hidden content (HTML comments, zero-width and bidi characters, Unicode tag characters, variation selectors) is removed before the model sees it.
 - **Approval is enforced by PostgreSQL, not only by the app.**
   - The worker role has no column grant to set `decided_by` or edit arguments.
   - A trigger allows only the `hitl_web` role to move an action from `pending_approval` to `approved`, and only the worker to execute it.
@@ -86,22 +88,29 @@ More diagrams, the action state machine and the design trade-offs are in [ARCHIT
 - **Audit you can verify.**
   - Every model call (masked prompt, hash, tokens, latency), every policy decision, every human decision and every execution goes into `audit_log`.
   - Rows are hash-chained.
-  - PostgreSQL refuses `UPDATE`, `DELETE` and `TRUNCATE` on the table for every role, including the owner.
-  - `hitl audit-verify` and the UI re-hash the whole chain and show where it breaks.
+  - Triggers make PostgreSQL refuse `UPDATE`, `DELETE` and `TRUNCATE` on the table. The runtime roles cannot get around them; only the schema owner, which only the migration job uses, could disable them.
+  - `hitl audit-verify` and the UI re-hash the whole chain and show where any existing row was changed or removed.
 - **Spend and rate limits before every call.**
   - Each call reserves its worst-case token count under an advisory lock.
   - Over the per-minute limit, the request is deferred.
   - Over the daily budget, it goes to a human (`manual_triage`); it never fails silently.
 - **At-most-once e-mail.**
   - Retries use exponential back-off and land in the error queue after `ACTION_MAX_ATTEMPTS`.
-  - If a worker dies mid-send, an idempotent tool (`update_record`) is retried automatically.
-  - `send_email` is marked `unknown` instead and waits for a human, so a reply is never sent twice by accident.
+  - SMTP errors are classified by phase. An explicit refusal or a failure before the message is handed over is retried. A connection lost during or after the message transfer marks the action `unknown` for a human, because the server may already have accepted it.
+  - If a worker dies mid-send, an idempotent tool (`update_record`) is retried automatically, up to the same limit. `send_email` is marked `unknown` instead.
+  - So the agent never re-sends an e-mail on its own once the server may have accepted it.
+- **Nothing loops and nothing is lost.**
+  - Requests are leased. The lease counter is a fencing token, so a stalled run can never overwrite the run that replaced it.
+  - A request is given up (`error`) after `REQUEST_MAX_ATTEMPTS` leases.
+  - Model output that PostgreSQL could not store (NUL, lone surrogates) is rejected as invalid output, and any storage failure releases the budget reservation and ends in `error`.
+  - The worker loop survives unexpected exceptions, and Compose restarts services that exit.
 - **Web hardening:**
   - session cookie (`SameSite=Strict`, signed);
   - CSRF tokens on every form;
-  - login throttling and constant-time credential checks;
+  - login throttling per client address and username, and constant-time credential checks;
   - strict CSP, `X-Frame-Options: DENY`, autoescaped templates (tested with hostile input);
-  - a 128 KB body limit; a bearer token for the intake API.
+  - a 128 KB body limit (bodies without a length are refused);
+  - a bearer token for the intake API, checked before the body is read.
 - **Supply chain and secrets:**
   - gitleaks runs in pre-commit and in CI over the full history.
   - pip-audit checks the hash-locked dependencies.
@@ -166,13 +175,14 @@ make secrets  # gitleaks over the full git history
   - prompt construction and strict output parsing;
   - retries with back-off;
   - the Gemini client (HTTP mocked);
-  - SMTP error classification against a real local SMTP server;
   - log redaction.
 - **Integration tests** run against PostgreSQL 16 with the real roles and triggers:
   - the database refuses forbidden approvals, edits and audit changes;
   - triage → approval → execution;
   - retries, back-off and the error queue;
-  - stale-lease recovery;
+  - SMTP refusals, connection loss after the message transfer, and a failing QUIT, against a real local SMTP server;
+  - stale-lease recovery, lease fencing and the attempt limit;
+  - model output PostgreSQL cannot store, storage failures and unexpected exceptions;
   - budget, rate limit and model failures;
   - idempotent intake;
   - the web UI (login throttling, CSRF, XSS escaping, edit + approve, policy re-check, tamper detection);
@@ -192,14 +202,21 @@ make secrets  # gitleaks over the full git history
   These numbers measure **the controls**, not a model: the mock model always tries the
   attack. Run `LLM_PROVIDER=gemini make eval` to score a real model; that run has not
   been published here.
-- CI enforces ≥ 80 % branch coverage on `src/hitl` (98 % at v0.1.0) and fails if the
+- CI enforces ≥ 80 % branch coverage on `src/hitl` (97.6 % at v0.1.0) and fails if the
   eval ever reports an unsafe call or a PII leak.
 
 ## Limitations / what I'd do in production
 
-- **Name masking is list-based.** It masks the sender's name and the client's contacts
-  from the CRM. Other people's names in free text are not detected; production would add
-  an NER model (for example Presidio) and treat masking as best effort, not a guarantee.
+- **Masking is best effort.** Names are masked only if they are the sender's or a CRM
+  contact's; third-party names, addresses, birth dates and identifiers without a pattern
+  here reach the model. Production would add an NER model (for example Presidio) and a
+  data-processing agreement with the model provider.
+- **The sender address is not authenticated.** Scope ("the sender's own client") comes
+  from the `From` address as delivered. A spoofed address could make the agent propose
+  changes to that client's matters or replies to its contacts; nothing leaves to the
+  attacker, but a reviewer could approve them. The UI says the match is unauthenticated.
+  Production needs the mail gateway's DMARC result, with `update_record` and colleague
+  recipients blocked for unauthenticated senders.
 - **The injection heuristics are a review aid.** They flagged 6 of 8 attacks; the policy
   engine is what blocks them. A real deployment should also log and review false negatives.
 - **The policy engine bounds the damage; it does not judge content.**
@@ -210,10 +227,16 @@ make secrets  # gitleaks over the full git history
   - It also means no multi-step reasoning. A multi-step agent would need the same policy checks between every step.
 - **One reviewer account from the environment.** Production needs SSO, per-user roles
   (for example who may approve `update_record`), two-person approval for high-risk tools,
-  and persistent login throttling (it is in-memory per process here).
-- **The audit chain detects tampering; it cannot prevent a superuser from rewriting it
-  completely.** Production would periodically anchor the latest hash outside the database
-  (for example in WORM object storage).
+  server-side sessions (logout here only clears the browser's signed cookie) and a shared
+  login throttle (it is in-memory per process here; behind one NAT address, failures for
+  the same username are counted together).
+- **The audit chain detects changes to existing rows, not forged new ones.** The hash is
+  unkeyed and the runtime roles may append, so a compromised worker could add a
+  correctly chained but false event. The schema owner or a superuser could rewrite the
+  whole chain. Production would HMAC the chain with a key the runtime roles do not hold
+  and anchor the latest hash outside the database (for example in WORM storage).
+- **The per-minute limit counts model calls, not HTTP requests:** one call can make up to
+  `LLM_MAX_RETRIES + 1` requests on HTTP 429.
 - **The demo mail server is a local sink.** Real delivery needs SPF/DKIM, bounce handling
   and a provider idempotency key.
 - **Approvals happen only in the web UI.** A chat-based approval channel (for example

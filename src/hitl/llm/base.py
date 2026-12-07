@@ -9,6 +9,8 @@ from typing import Protocol
 class LlmError(Exception):
     """A provider failure that retrying will not fix (bad key, bad request)."""
 
+    attempts: int = 1  # set by the retry loop to the number of calls actually made
+
 
 class TransientLlmError(LlmError):
     """A provider failure worth retrying (timeout, HTTP 429/5xx)."""

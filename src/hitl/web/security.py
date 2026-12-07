@@ -30,8 +30,14 @@ class LoginRequiredError(Exception):
 async def security_middleware(
     request: Request, call_next: Callable[[Request], Awaitable[Response]]
 ) -> Response:
-    """Reject oversized bodies and add security headers to every response."""
+    """Reject oversized or unsized bodies and add security headers to every response.
+
+    A body must announce its length: chunked uploads (no Content-Length) are refused,
+    so the size limit cannot be sidestepped.
+    """
     length = request.headers.get("content-length")
+    if length is None and request.method in ("POST", "PUT", "PATCH"):
+        return Response("Content-Length required", status_code=411)
     if length is not None and (not length.isdigit() or int(length) > MAX_BODY_BYTES):
         return Response("request body too large", status_code=413)
     response = await call_next(request)
@@ -43,7 +49,7 @@ async def security_middleware(
 
 
 class LoginThrottle:
-    """At most `max_failures` failed logins per client address per window."""
+    """At most `max_failures` failed logins per key (client address + username) per window."""
 
     def __init__(
         self, max_failures: int, window_seconds: int, clock: Callable[[], float] = time.monotonic

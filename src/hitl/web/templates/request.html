@@ -26,7 +26,8 @@
     <div>
       <h3>Agent summary</h3>
       <p>{{ row.summary or "–" }}</p>
-      {% if row.client_id %}<p class="muted">Known client {{ row.client_id }}</p>
+      {% if row.client_id %}<p class="muted">Known client {{ row.client_id }}
+        <small>(matched on the From address, which is not authenticated)</small></p>
       {% else %}<p class="muted">Sender is not a known client.</p>{% endif %}
     </div>
   </div>

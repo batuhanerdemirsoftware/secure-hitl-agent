@@ -6,7 +6,7 @@ from typing import Any
 
 import httpx
 
-from hitl.llm.base import Completion, LlmError, Prompt, TransientLlmError
+from hitl.llm.base import Completion, LlmError, Prompt, TransientLlmError, estimate_tokens
 
 
 class GeminiProvider:
@@ -53,12 +53,14 @@ class GeminiProvider:
         try:
             data = response.json()
             text = "".join(p.get("text", "") for p in data["candidates"][0]["content"]["parts"])
-            usage = data.get("usageMetadata", {})
-        except (ValueError, KeyError, IndexError, TypeError) as exc:
+            usage = data.get("usageMetadata") or {}
+            # Without usage data, count an estimate rather than zero so spend stays visible.
+            input_tokens = int(
+                usage.get("promptTokenCount") or estimate_tokens(prompt.system + prompt.user)
+            )
+            output_tokens = int(usage.get("candidatesTokenCount") or estimate_tokens(text))
+        except (ValueError, KeyError, IndexError, TypeError, AttributeError) as exc:
             raise LlmError("gemini returned an unexpected response shape") from exc
         return Completion(
-            text=text,
-            input_tokens=int(usage.get("promptTokenCount", 0)),
-            output_tokens=int(usage.get("candidatesTokenCount", 0)),
-            model=self._model,
+            text=text, input_tokens=input_tokens, output_tokens=output_tokens, model=self._model
         )

@@ -32,11 +32,18 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./docker/db/init-roles.sh:/docker-entrypoint-initdb.d/10-init-roles.sh:ro
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]  # entrypoint drops to `postgres`
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d hitl"]
+      # Over TCP: during first-start initialisation PostgreSQL listens on the socket only,
+      # so this passes only once the init scripts (roles) have finished.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d hitl"]
       interval: 3s
       timeout: 3s
       retries: 20
+      start_period: 10s
 
   # Schema migrations and the synthetic CRM, as the schema owner. Runs once and exits.
   migrate:
@@ -60,6 +67,7 @@ services:
   mail-sink:
     <<: *app
     command: ["python", "-m", "mail_sink.server"]
+    restart: unless-stopped
     environment:
       FAIL_FIRST: ${MAIL_FAIL_FIRST:-0}
     healthcheck:
@@ -71,6 +79,7 @@ services:
   worker:
     <<: *app
     command: ["hitl", "worker"]
+    restart: unless-stopped
     environment:
       <<: *llm-env
       DATABASE_URL: postgresql+psycopg://hitl_worker:${HITL_WORKER_PASSWORD}@db:5432/hitl
@@ -88,6 +97,7 @@ services:
   web:
     <<: *app
     command: ["uvicorn", "hitl.web.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
+    restart: unless-stopped
     environment:
       DATABASE_URL: postgresql+psycopg://hitl_web:${HITL_WEB_PASSWORD}@db:5432/hitl
       REVIEWER_USERNAME: ${REVIEWER_USERNAME:-reviewer}

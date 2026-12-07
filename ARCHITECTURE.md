@@ -44,8 +44,15 @@ sequenceDiagram
 
 Transient model errors (timeouts, HTTP 429/5xx) are retried with exponential back-off
 and jitter. When retries are exhausted the request goes to the error queue (`error`).
-Malformed output goes to `manual_triage`, as does a draft that references personal data
-the request does not contain.
+Malformed output goes to `manual_triage`, as does output with characters PostgreSQL
+cannot store (NUL, lone surrogates) and a draft that references personal data the
+request does not contain. If storing still fails, the reservation is released and the
+request ends in `error`.
+
+The request's `attempts` counter is a fencing token. Every write after the model call
+checks that this run still holds the lease, so a run that stalled past its lease cannot
+overwrite the result of the run that replaced it. After `REQUEST_MAX_ATTEMPTS` leases a
+request is given up (`error`) instead of being retried forever.
 
 ## Policy engine
 
@@ -76,8 +83,8 @@ stateDiagram-v2
     approved --> executing: hitl_worker only
     executing --> done
     executing --> approved: transient error, retry after back-off
-    executing --> failed: permanent error / attempts exhausted / policy re-check
-    executing --> unknown: worker died mid-run (non-idempotent tool)
+    executing --> failed: permanent error / attempts exhausted / policy re-check / crashed on every attempt
+    executing --> unknown: worker died mid-run (non-idempotent tool) or SMTP lost the connection after the message transfer
     failed --> approved: reviewer retries (error queue)
     unknown --> approved: reviewer retries after checking
     failed --> rejected
@@ -146,7 +153,8 @@ erDiagram
 | `hitl_web` | SELECT | SELECT | SELECT, INSERT, UPDATE(status, attempts, error) | SELECT | SELECT, UPDATE(decision columns, args) | SELECT, INSERT |
 
 No runtime role has `DELETE` anywhere. The audit log additionally refuses `UPDATE`,
-`DELETE` and `TRUNCATE` for every role, including the owner, through triggers.
+`DELETE` and `TRUNCATE` through triggers. Only the schema owner could disable them, and
+only the one-shot migration job uses the owner credentials.
 
 ## Key decisions and trade-offs
 
@@ -173,16 +181,20 @@ Placeholders are restored only from the current request's vault, which is never 
 so masking protects the model provider, not the database. Name detection is list-based.
 
 **5. At-most-once e-mail, at-least-once record updates.**
-An e-mail cannot be un-sent, so an unknown outcome goes to a human. Setting a field to a
-value is idempotent, so it is retried automatically.
+An e-mail cannot be un-sent, so an unknown outcome goes to a human. That covers a worker
+crash and an SMTP connection lost during or after the message transfer; only explicit
+refusals and failures before the transfer are retried. Setting a field to a value is
+idempotent, so it is retried automatically, up to `ACTION_MAX_ATTEMPTS`.
 *Trade-off:* after a worker crash a reviewer may have to confirm one e-mail by hand.
 
 **6. Hash-chained audit log in PostgreSQL.**
 The chain is simple to verify and needs no extra infrastructure. Appends are serialised
 with an advisory lock.
 *Trade-off:* every audit write takes a global lock. That is fine at intake-desk volume,
-not at thousands of events per second. Someone who controls the database superuser
-could rewrite the whole chain; anchoring the head hash externally closes that gap.
+not at thousands of events per second. The chain detects changes to existing rows. It
+does not stop a role that may append from adding a forged event (an HMAC key outside the
+runtime roles would), and the owner or a superuser could rewrite it entirely (anchoring
+the head hash externally closes that gap).
 
 **7. Worst-case token reservation.**
 Reserving `prompt estimate + max output` before a call keeps concurrent workers under the

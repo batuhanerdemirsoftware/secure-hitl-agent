@@ -14,7 +14,7 @@ from typing import Any
 PLACEHOLDER = re.compile(r"\[(EMAIL|PHONE|NAME|IBAN|CARD|SSN)_(\d{1,3})\]")
 
 _EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
-_IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){2,7}(?:\s?[A-Z0-9]{1,4})?\b")
+_IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?:[ -]?[A-Z0-9]{4}){2,7}(?:[ -]?[A-Z0-9]{1,4})?\b", re.I)
 _CARD = re.compile(r"\b(?:\d[ -]?){12,18}\d\b")
 _SSN = re.compile(r"\b\d{3}-\d{2}-\d{4}\b")
 _PHONE = re.compile(r"(?<![\w-])\+?\(?\d{1,4}\)?(?:[ .-]?\(?\d{2,4}\)?){2,5}(?![\w-])")
@@ -36,7 +36,7 @@ def _luhn_ok(digits: str) -> bool:
 
 
 def _iban_ok(value: str) -> bool:
-    compact = value.replace(" ", "")
+    compact = re.sub(r"[ -]", "", value).upper()
     rearranged = compact[4:] + compact[:4]
     number = "".join(str(int(c, 36)) for c in rearranged)
     return len(compact) >= 15 and int(number) % 97 == 1

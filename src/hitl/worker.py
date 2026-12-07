@@ -50,7 +50,7 @@ class Worker:
         return did
 
     def run_forever(self) -> None:
-        """Loop until stopped; database outages are logged and retried, never fatal."""
+        """Loop until stopped; outages and unexpected errors are logged and retried, never fatal."""
         signal.signal(signal.SIGTERM, self.stop)
         signal.signal(signal.SIGINT, self.stop)
         log.info("worker.started", provider=self.triage.provider.name)
@@ -62,6 +62,11 @@ class Worker:
             except SQLAlchemyError as exc:
                 failures += 1
                 log.error("worker.db_error", error=type(exc).__name__, consecutive=failures)
+                self.sleep(min(30.0, self.poll_seconds * 2**failures))
+                continue
+            except Exception:  # a bug must not stop triage and execution for good
+                failures += 1
+                log.exception("worker.unexpected_error", consecutive=failures)
                 self.sleep(min(30.0, self.poll_seconds * 2**failures))
                 continue
             if not did:

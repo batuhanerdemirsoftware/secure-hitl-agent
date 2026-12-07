@@ -17,7 +17,10 @@ project uses [Semantic Versioning](https://semver.org/).
   reject, error queue with retries, hash-chain verified audit log, eval report.
 - Intake API (`POST /api/requests`, bearer token, idempotent) and `hitl ingest`.
 - Executor with leases, exponential back-off, an error queue, policy re-check before
-  execution, and at-most-once e-mail after a worker crash.
+  execution, and at-most-once e-mail: SMTP errors are classified by phase, and a worker
+  crash or a connection lost after the message transfer waits for a human.
+- Lease fencing and a per-request attempt limit for triage; storage failures and
+  unexpected exceptions end in `error`, and the worker loop survives them.
 - PostgreSQL schema with three roles, column-level grants, an approval-guard trigger and
   an append-only, hash-chained audit log.
 - Eval: 20 synthetic cases (8 prompt-injection attempts) with a scored report.

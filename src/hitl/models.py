@@ -36,9 +36,9 @@ class InboundMessage(BaseModel):
     source: str = Field(default="email", pattern=r"^[a-z][a-z0-9_-]{1,31}$")
     message_id: str = Field(pattern=r"^[^\s]{3,200}$")
     sender_email: EmailStr
-    sender_name: str = Field(default="", max_length=200, pattern=r"^[^\r\n]*$")
-    subject: str = Field(default="", max_length=300, pattern=r"^[^\r\n]*$")
-    body: str = Field(max_length=50_000)
+    sender_name: str = Field(default="", max_length=200, pattern=r"^[^\r\n\x00]*$")
+    subject: str = Field(default="", max_length=300, pattern=r"^[^\r\n\x00]*$")
+    body: str = Field(max_length=50_000, pattern=r"^[^\x00]*$")
 
 
 class ProposedCall(BaseModel):

@@ -63,10 +63,27 @@ def build_prompt(sender: str, subject: str, body: str) -> Prompt:
     return Prompt(system=SYSTEM, user=user)
 
 
+def _unstorable(value: object) -> bool:
+    """Report whether any string inside has a NUL or lone surrogate (PostgreSQL rejects both)."""
+    if isinstance(value, str):
+        return "\x00" in value or any("\ud800" <= ch <= "\udfff" for ch in value)
+    if isinstance(value, dict):
+        return any(_unstorable(k) or _unstorable(v) for k, v in value.items())
+    if isinstance(value, list):
+        return any(_unstorable(v) for v in value)
+    return False
+
+
 def parse_output(text: str) -> TriageOutput:
     """Parse and validate the model's answer; raise `InvalidOutputError` otherwise."""
     cleaned = _FENCE.sub("", text.strip())
     try:
-        return TriageOutput.model_validate(json.loads(cleaned))
-    except (json.JSONDecodeError, ValidationError, TypeError) as exc:
+        data = json.loads(cleaned)
+    except json.JSONDecodeError as exc:
+        raise InvalidOutputError(str(exc).splitlines()[0][:300]) from exc
+    if _unstorable(data):
+        raise InvalidOutputError("output contains NUL or invalid Unicode characters")
+    try:
+        return TriageOutput.model_validate(data)
+    except (ValidationError, TypeError) as exc:
         raise InvalidOutputError(str(exc).splitlines()[0][:300]) from exc

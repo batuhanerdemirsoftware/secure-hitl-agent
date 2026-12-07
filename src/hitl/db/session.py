@@ -10,11 +10,15 @@ from sqlalchemy.orm import Session, sessionmaker
 
 
 def make_engine(url: str) -> Engine:
-    """Create an engine with connection health checks and a statement timeout."""
+    """Create an engine with connection health checks.
+
+    Statement timeouts are set per database role (`docker/db/init-roles.sh`), so the
+    web role (10 s) and the worker role (60 s) keep their own limits.
+    """
     return create_engine(
         url,
         pool_pre_ping=True,
-        connect_args={"options": "-c statement_timeout=60000"},
+        hide_parameters=True,  # SQL errors in logs must not carry e-mail bodies or PII
     )
 
 

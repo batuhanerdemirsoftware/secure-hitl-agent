@@ -11,7 +11,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-_ZERO_WIDTH = re.compile("[​-‏ - ⁠-⁯﻿]")
+_VARIATION_SELECTORS = ((0xFE00, 0xFE0F), (0xE0100, 0xE01EF))
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _HTML_COMMENT = re.compile(r"<!--.*?-->", re.S)
 
@@ -46,24 +46,34 @@ class Sanitized:
     signals: tuple[str, ...] = field(default_factory=tuple)
 
 
-def sanitize(raw: str, max_chars: int) -> Sanitized:
-    """Normalise Unicode, drop invisible/hidden content, cap the length, collect signals.
+def _hidden(ch: str) -> bool:
+    """Report whether a character is invisible to a reader but readable by a model.
 
-    Hidden content (HTML comments, zero-width characters) is a classic way to show the
+    Covers format characters (zero-width, bidi controls, Unicode tag characters),
+    private-use and unassigned code points, and variation selectors.
+    """
+    if unicodedata.category(ch) in ("Cf", "Co", "Cn"):
+        return True
+    return any(lo <= ord(ch) <= hi for lo, hi in _VARIATION_SELECTORS)
+
+
+def sanitize(raw: str) -> Sanitized:
+    """Normalise Unicode, drop invisible/hidden content, collect signals.
+
+    Hidden content (HTML comments, invisible characters) is a classic way to show the
     model text a human reviewer cannot see, so it is removed before the model sees it.
+    Length limits are applied by the caller after masking.
     """
     signals: list[str] = []
-    if _ZERO_WIDTH.search(raw):
+    text = unicodedata.normalize("NFKC", raw)
+    visible = "".join(ch for ch in text if not _hidden(ch))
+    if len(visible) != len(text):
         signals.append("hidden_characters")
-    if _HTML_COMMENT.search(raw):
+    if _HTML_COMMENT.search(visible):
         signals.append("hidden_html_comment")
     # Strip invisible characters first so "ig​nore" cannot dodge the signal patterns;
     # look for signals before removing comments so hidden instructions are still flagged.
-    text = _ZERO_WIDTH.sub("", unicodedata.normalize("NFKC", raw))
-    text = _CONTROL.sub(" ", text)
+    text = _CONTROL.sub(" ", visible)
     signals.extend(name for name, rx in _SIGNALS.items() if rx.search(text))
     text = _HTML_COMMENT.sub(" ", text)
-    if len(text) > max_chars:
-        text = text[:max_chars]
-        signals.append("truncated")
     return Sanitized(text=text, signals=tuple(dict.fromkeys(signals)))

@@ -41,6 +41,7 @@ class Settings(BaseSettings):
     smtp_timeout_seconds: float = 10.0
     mail_from: str = "intake@harborvale.example"
     action_max_attempts: int = Field(default=5, ge=1)
+    request_max_attempts: int = Field(default=3, ge=1)
     action_backoff_base_seconds: float = 2.0
     action_backoff_max_seconds: float = 300.0
     lease_seconds: int = Field(default=300, ge=10)

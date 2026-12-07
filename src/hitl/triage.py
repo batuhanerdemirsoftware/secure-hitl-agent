@@ -3,6 +3,11 @@
 Transactions are kept short and the model call happens outside any transaction:
 1. lease the request; 2. reserve budget; 3. call the model (with retries);
 4. store the call, the triage, every decision and the read-only tool results at once.
+
+The request's `attempts` counter doubles as a fencing token: every write after the
+model call checks that this run still holds the lease, so a run that stalled past its
+lease can never overwrite the result of the run that replaced it. A request is given up
+(`error`) after `REQUEST_MAX_ATTEMPTS` leases, so nothing loops forever.
 """
 
 from __future__ import annotations
@@ -12,6 +17,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import Engine, or_, select
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from hitl import audit
@@ -68,9 +74,23 @@ def _message(row: RequestRow) -> InboundMessage:
     )
 
 
-def _stand_down(session: Session, request_id: int, status: str, reason: str) -> None:
+def _db_text(text: str) -> str:
+    """Make provider text storable: PostgreSQL rejects NUL and lone surrogates."""
+    return text.replace("\x00", "").encode("utf-8", "replace").decode("utf-8")
+
+
+def _held(row: RequestRow | None, fence: int | None) -> bool:
+    """Report whether this run still owns the request (`fence` None: caller-managed lease)."""
+    if row is None or row.status != "processing":
+        return False
+    return fence is None or row.attempts == fence
+
+
+def _stand_down(
+    session: Session, request_id: int, status: str, reason: str, fence: int | None = None
+) -> None:
     row = session.get(RequestRow, request_id, with_for_update=True)
-    if row is None:
+    if row is None or (fence is not None and not _held(row, fence)):
         return
     row.status = status
     row.error = reason[:1000]
@@ -102,12 +122,31 @@ class TriageService:
             row = lease_next_request(session, self.settings)
             if row is None:
                 return False
-            request_id, message = row.id, _message(row)
+            request_id, fence = row.id, row.attempts
+            if fence > self.settings.request_max_attempts:
+                _stand_down(
+                    session, request_id, "error", f"gave up after {fence - 1} attempts", fence
+                )
+                return True
+            message = _message(row)
             ctx = context_for(session, row.sender_email)
-        self.process(request_id, message, ctx)
+        try:
+            self.process(request_id, message, ctx, fence)
+        except OperationalError:
+            raise  # database outage: the worker backs off; the lease expires and retries
+        except Exception as exc:  # a bug or unexpected data: error queue, never a dead worker
+            log.exception("request.unexpected_error", request_id=request_id)
+            with session_scope(self.engine) as session:
+                _stand_down(session, request_id, "error", f"unexpected {type(exc).__name__}", fence)
         return True
 
-    def process(self, request_id: int, message: InboundMessage, ctx: ClientContext | None) -> None:
+    def process(
+        self,
+        request_id: int,
+        message: InboundMessage,
+        ctx: ClientContext | None,
+        fence: int | None = None,
+    ) -> None:
         """Triage one leased request. Every failure ends in a defined, audited state."""
         prepared = prepare(message, ctx, self.settings)
         try:
@@ -118,15 +157,16 @@ class TriageService:
         except RateLimitedError as exc:
             with session_scope(self.engine) as session:
                 row = session.get(RequestRow, request_id, with_for_update=True)
-                if row is not None:
+                if row is not None and _held(row, fence):
                     row.status = "received"
+                    row.attempts -= 1  # no model call happened; a deferral is not an attempt
                     row.lease_until = datetime.now(UTC) + RATE_LIMIT_DEFER
                     row.error = f"deferred: {exc}"
             log.info("request.deferred", request_id=request_id, reason=str(exc))
             return
         except BudgetExceededError as exc:
             with session_scope(self.engine) as session:
-                _stand_down(session, request_id, "manual_triage", f"budget: {exc}")
+                _stand_down(session, request_id, "manual_triage", f"budget: {exc}", fence)
             return
 
         started = time.monotonic()
@@ -134,11 +174,12 @@ class TriageService:
             completion, attempts = complete_with_retries(
                 self.provider, prepared.prompt, self.settings, self.sleep
             )
-        except LlmError as exc:
+        except Exception as exc:
             reason = f"{type(exc).__name__}: {exc}"[:500]
+            tries = exc.attempts if isinstance(exc, LlmError) else 1
             with session_scope(self.engine) as session:
-                self._finish_call(session, call_id, None, started, error=reason)
-                _stand_down(session, request_id, "error", f"model call failed: {reason}")
+                self._finish_call(session, call_id, None, started, attempts=tries, error=reason)
+                _stand_down(session, request_id, "error", f"model call failed: {reason}", fence)
             return
 
         try:
@@ -146,12 +187,22 @@ class TriageService:
         except InvalidOutputError as exc:
             with session_scope(self.engine) as session:
                 self._finish_call(session, call_id, completion, started, attempts=attempts)
-                _stand_down(session, request_id, "manual_triage", f"invalid model output: {exc}")
+                _stand_down(
+                    session, request_id, "manual_triage", f"invalid model output: {exc}", fence
+                )
             return
 
-        with session_scope(self.engine) as session:
-            self._finish_call(session, call_id, completion, started, attempts=attempts)
-            self._store(session, request_id, message, ctx, prepared, outcome)
+        try:
+            with session_scope(self.engine) as session:
+                self._finish_call(session, call_id, completion, started, attempts=attempts)
+                self._store(session, request_id, message, ctx, prepared, outcome, fence)
+        except OperationalError:
+            raise
+        except Exception as exc:  # e.g. a value PostgreSQL refuses: release budget, stand down
+            reason = f"could not store the triage: {type(exc).__name__}"
+            with session_scope(self.engine) as session:
+                self._finish_call(session, call_id, None, started, attempts=attempts, error=reason)
+                _stand_down(session, request_id, "error", reason, fence)
 
     def _finish_call(
         self,
@@ -160,20 +211,20 @@ class TriageService:
         completion: Completion | None,
         started: float,
         *,
-        attempts: int = 0,
+        attempts: int,
         error: str | None = None,
     ) -> None:
         call = session.get(LlmCall, call_id)
         if call is None:
             return
         call.latency_ms = int((time.monotonic() - started) * 1000)
-        call.attempts = attempts or self.settings.llm_max_retries + 1
+        call.attempts = attempts
         if completion is None:
             call.status, call.error = "error", error
         else:
             call.status = "ok"
-            call.model = completion.model[:64]
-            call.response = completion.text[:20_000]
+            call.model = _db_text(completion.model)[:64]
+            call.response = _db_text(completion.text)[:20_000]
             call.input_tokens, call.output_tokens = (
                 completion.input_tokens,
                 completion.output_tokens,
@@ -206,11 +257,17 @@ class TriageService:
         ctx: ClientContext | None,
         prepared: Prepared,
         outcome: Outcome,
+        fence: int | None,
     ) -> None:
         row = session.get(RequestRow, request_id, with_for_update=True)
-        if row is None or row.status != "processing":
-            return  # someone else finished it (lease expired and re-leased): stay idempotent
-        if session.scalar(select(ActionRow.id).where(ActionRow.request_id == request_id).limit(1)):
+        if row is None or not _held(row, fence):
+            return  # another run owns or finished it (our lease expired): stay idempotent
+        existing = session.scalars(
+            select(ActionRow.status).where(ActionRow.request_id == request_id)
+        ).all()
+        if existing:  # stored by an earlier run that died before finishing: just close it
+            row.status = "awaiting_review" if "pending_approval" in existing else "completed"
+            row.lease_until = None
             return
         pending = 0
         for d in outcome.decisions:

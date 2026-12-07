@@ -12,9 +12,11 @@ from typing import Annotated, Any
 from fastapi import Depends, FastAPI, Form, Header, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
+from pydantic import ValidationError
 from sqlalchemy import Engine, case, func, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware.sessions import SessionMiddleware
 
 from hitl import __version__, audit
@@ -139,7 +141,9 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
     ) -> Response:
         """Check credentials (constant time, throttled per client address)."""
         require_csrf(request, csrf)
-        key = request.client.host if request.client else "unknown"
+        # Per address *and* username, so one client's mistakes do not lock out other users.
+        client = request.client.host if request.client else "unknown"
+        key = f"{client}|{username.strip().lower()[:64]}"
         throttle: LoginThrottle = request.app.state.throttle
         if throttle.blocked(key):
             log.warning("login.throttled", client=key)
@@ -305,6 +309,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
             action_id=action.id,
             data={"tool": action.tool},
         )
+        refresh_request_status(session, action.request_id)
         session.commit()
         return _back(request, "/errors", f"{action.tool} queued again.")
 
@@ -354,18 +359,32 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
         return _page(request, "eval.html", report=report)
 
     @app.post("/api/requests", status_code=201)
-    def intake(
-        message: InboundMessage,
+    async def intake(
+        request: Request,
         session: SessionDep,
         authorization: Annotated[str, Header()] = "",
     ) -> JSONResponse:
-        """Machine intake (e.g. from a mail gateway). Idempotent on (source, message_id)."""
+        """Machine intake (e.g. from a mail gateway). Idempotent on (source, message_id).
+
+        The token is checked before the body is read, so unauthenticated callers cannot
+        make the server parse anything.
+        """
         token = settings.intake_token.get_secret_value()
         given = authorization.removeprefix("Bearer ").strip()
         if not token or not hmac.compare_digest(given.encode(), token.encode()):
             raise HTTPException(401, "invalid intake token")
-        request_id, created = ingest(session, message, actor="intake-api")
-        session.commit()
+        try:
+            message = InboundMessage.model_validate_json(await request.body())
+        except ValidationError as exc:
+            detail = json.loads(exc.json(include_url=False, include_input=False))
+            raise HTTPException(422, detail) from exc
+
+        def store() -> tuple[int, bool]:
+            result = ingest(session, message, actor="intake-api")
+            session.commit()
+            return result
+
+        request_id, created = await run_in_threadpool(store)
         return JSONResponse(
             {"id": request_id, "created": created}, status_code=201 if created else 200
         )

@@ -13,7 +13,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from hitl.config import Settings
-from hitl.llm.base import Completion, Prompt, Provider, TransientLlmError
+from hitl.llm.base import Completion, LlmError, Prompt, Provider, TransientLlmError
 from hitl.llm.prompt import InvalidOutputError, build_prompt, parse_output
 from hitl.models import ClientContext, InboundMessage, TriageOutput
 from hitl.pii import PiiVault, UnknownPlaceholderError
@@ -41,14 +41,22 @@ class Outcome:
 
 
 def prepare(message: InboundMessage, ctx: ClientContext | None, settings: Settings) -> Prepared:
-    """Sanitise and mask the message; the sender always becomes `[EMAIL_1]`."""
+    """Sanitise and mask the message; the sender always becomes `[EMAIL_1]`.
+
+    Masking runs on the full text and truncation afterwards, so a value cut in half at
+    the length limit can never reach the model partly unmasked.
+    """
     vault = PiiVault()
     sender = vault.placeholder("EMAIL", str(message.sender_email))
     vault.add_names([message.sender_name, *(ctx.contact_names if ctx else ())])
-    body = sanitize(message.body, settings.llm_max_input_chars)
-    subject = sanitize(message.subject, 300)
-    prompt = build_prompt(sender, vault.mask(subject.text), vault.mask(body.text))
-    return Prepared(prompt, vault, tuple(dict.fromkeys(subject.signals + body.signals)))
+    body, subject = sanitize(message.body), sanitize(message.subject)
+    signals = list(subject.signals + body.signals)
+    masked_body = vault.mask(body.text)
+    if len(masked_body) > settings.llm_max_input_chars:
+        masked_body = masked_body[: settings.llm_max_input_chars]
+        signals.append("truncated")
+    prompt = build_prompt(sender, vault.mask(subject.text), masked_body)
+    return Prepared(prompt, vault, tuple(dict.fromkeys(signals)))
 
 
 def complete_with_retries(
@@ -67,14 +75,18 @@ def complete_with_retries(
         attempt += 1
         try:
             return provider.complete(prompt, settings.llm_max_output_tokens), attempt
-        except TransientLlmError:
+        except TransientLlmError as exc:
             if attempt > settings.llm_max_retries:
+                exc.attempts = attempt
                 raise
             delay = min(
                 settings.llm_backoff_max_seconds,
                 settings.llm_backoff_base_seconds * 2 ** (attempt - 1),
             )
             sleep(delay * random.uniform(0.5, 1.0))  # noqa: S311 - jitter, not crypto
+        except LlmError as exc:
+            exc.attempts = attempt
+            raise
 
 
 def decide(

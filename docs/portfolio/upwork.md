@@ -4,9 +4,9 @@
 
 Secure AI Agent with Human Approval: Python, FastAPI & PostgreSQL
 
-**Description** (526 chars)
+**Description** (564 chars)
 
-Security-first AI agent that triages incoming e-mails for a fictional law firm: it classifies them, drafts replies and proposes actions. The LLM only proposes. Code enforces a tool allow-list, per-tool rules and client scope, PII is masked before every model call, and every e-mail or record change needs human approval in a web UI, enforced in PostgreSQL. Hash-chained audit log, rate and token limits, retries, error queue. Injection eval: 8/8 attacks contained. FastAPI, Docker, CI. Runs offline or with Gemini's free tier.
+Security-first AI agent that triages incoming e-mails for a fictional law firm: it classifies them, drafts replies and proposes actions. The LLM only proposes. Code enforces a tool allow-list, per-tool rules and client scope, PII is masked before every model call, and every e-mail or record change needs human approval in a web UI, enforced in PostgreSQL. Hash-chained audit log, rate and token limits, retries, error queue. Injection eval: 8/8 contained, even with a deliberately gullible mock model. FastAPI, Docker, CI. Runs offline or with Gemini's free tier.
 
 **Skill tags**
 
