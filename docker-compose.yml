@@ -1,0 +1,135 @@
+name: secure-hitl
+
+x-app: &app
+  build:
+    context: .
+    target: runtime
+  image: secure-hitl-agent:local
+  read_only: true
+  tmpfs: [/tmp]
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+
+x-llm-env: &llm-env
+  LLM_PROVIDER: ${LLM_PROVIDER:-mock}
+  GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+  GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.0-flash}
+  LLM_CALLS_PER_MINUTE: ${LLM_CALLS_PER_MINUTE:-10}
+  LLM_DAILY_TOKEN_BUDGET: ${LLM_DAILY_TOKEN_BUDGET:-200000}
+  LOG_FORMAT: ${LOG_FORMAT:-json}
+
+services:
+  db:
+    image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env}
+      POSTGRES_DB: hitl
+      HITL_EXTRA_DATABASES: ${HITL_EXTRA_DATABASES-hitl_test}
+      HITL_OWNER_PASSWORD: ${HITL_OWNER_PASSWORD:?}
+      HITL_WORKER_PASSWORD: ${HITL_WORKER_PASSWORD:?}
+      HITL_WEB_PASSWORD: ${HITL_WEB_PASSWORD:?}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/db/init-roles.sh:/docker-entrypoint-initdb.d/10-init-roles.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d hitl"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  # Schema migrations and the synthetic CRM, as the schema owner. Runs once and exits.
+  migrate:
+    <<: *app
+    command: ["sh", "-c", "alembic upgrade head && hitl seed data/crm.yaml"]
+    environment:
+      MIGRATIONS_DATABASE_URL: postgresql+psycopg://hitl_owner:${HITL_OWNER_PASSWORD}@db:5432/hitl
+      DATABASE_URL: postgresql+psycopg://hitl_owner:${HITL_OWNER_PASSWORD}@db:5432/hitl
+    depends_on:
+      db: {condition: service_healthy}
+
+  # Demo: deliver the synthetic inbox once (idempotent, so re-running adds nothing).
+  demo-inbox:
+    <<: *app
+    command: ["hitl", "ingest", "data/inbox"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://hitl_web:${HITL_WEB_PASSWORD}@db:5432/hitl
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+
+  mail-sink:
+    <<: *app
+    command: ["python", "-m", "mail_sink.server"]
+    environment:
+      FAIL_FIRST: ${MAIL_FAIL_FIRST:-0}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('localhost', 1025), 2)"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  worker:
+    <<: *app
+    command: ["hitl", "worker"]
+    environment:
+      <<: *llm-env
+      DATABASE_URL: postgresql+psycopg://hitl_worker:${HITL_WORKER_PASSWORD}@db:5432/hitl
+      SMTP_HOST: mail-sink
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      mail-sink: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, time; assert time.time() - os.path.getmtime('/tmp/worker-heartbeat') < 60"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 20s
+
+  web:
+    <<: *app
+    command: ["uvicorn", "hitl.web.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://hitl_web:${HITL_WEB_PASSWORD}@db:5432/hitl
+      REVIEWER_USERNAME: ${REVIEWER_USERNAME:-reviewer}
+      REVIEWER_PASSWORD: ${REVIEWER_PASSWORD:?}
+      SESSION_SECRET: ${SESSION_SECRET:?}
+      INTAKE_TOKEN: ${INTAKE_TOKEN:?}
+      LOG_FORMAT: ${LOG_FORMAT:-json}
+    ports: ["127.0.0.1:${WEB_PORT:-8100}:8000"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # Screenshots and demo GIF (./scripts/capture_media.sh). Chromium may reach only `web`.
+  capture:
+    profiles: [media]
+    build: ./capture
+    image: secure-hitl-capture:local
+    environment:
+      CAPTURE_BASE_URL: http://web:8000
+      CAPTURE_ALLOWED_HOSTS: web
+      REVIEWER_USERNAME: ${REVIEWER_USERNAME:-reviewer}
+      REVIEWER_PASSWORD: ${REVIEWER_PASSWORD:?}
+    security_opt: ["no-new-privileges:true"]
+
+  tests:
+    profiles: [test]
+    build:
+      context: .
+      target: dev
+    image: secure-hitl-agent:dev
+    environment:
+      TEST_OWNER_URL: postgresql+psycopg://hitl_owner:${HITL_OWNER_PASSWORD}@db:5432/hitl_test
+      TEST_WORKER_URL: postgresql+psycopg://hitl_worker:${HITL_WORKER_PASSWORD}@db:5432/hitl_test
+      TEST_WEB_URL: postgresql+psycopg://hitl_web:${HITL_WEB_PASSWORD}@db:5432/hitl_test
+      COVERAGE_FILE: /tmp/.coverage
+    command: ["pytest", "--cov", "--cov-report=term-missing"]
+    depends_on:
+      db: {condition: service_healthy}
+
+volumes:
+  pgdata:

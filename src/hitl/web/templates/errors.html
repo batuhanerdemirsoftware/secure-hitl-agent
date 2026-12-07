@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% set nav = "errors" %}
+{% block title %}Error queue{% endblock %}
+{% block content %}
+<section>
+  <h2>Requests the agent could not finish</h2>
+  <table>
+    <tr><th>#</th><th>Subject</th><th>Status</th><th>Reason</th><th class="num">Attempts</th><th></th></tr>
+    {% for r in requests %}
+    <tr><td><a href="/requests/{{ r.id }}">{{ r.id }}</a></td><td>{{ r.subject }}</td>
+      <td><span class="badge {{ r.status }}">{{ r.status.replace("_", " ") }}</span></td>
+      <td>{{ r.error or "–" }}</td><td class="num">{{ r.attempts }}</td>
+      <td><form method="post" action="/requests/{{ r.id }}/retry"><input type="hidden" name="csrf" value="{{ csrf }}">
+        <button type="submit">Send back to agent</button></form></td></tr>
+    {% else %}<tr><td colspan="6" class="muted">Empty.</td></tr>{% endfor %}
+  </table>
+</section>
+<section>
+  <h2>Actions that failed or have an unknown outcome</h2>
+  <table>
+    <tr><th>Action</th><th>Request</th><th>Status</th><th>Error</th><th class="num">Attempts</th><th></th></tr>
+    {% for a in actions %}
+    <tr><td><code>{{ a.tool }}</code> #{{ a.id }}</td><td><a href="/requests/{{ a.request_id }}">#{{ a.request_id }}</a></td>
+      <td><span class="badge {{ a.status }}">{{ a.status }}</span></td><td>{{ a.error or "–" }}</td>
+      <td class="num">{{ a.attempts }}</td>
+      <td class="row"><form method="post" action="/actions/{{ a.id }}/retry"><input type="hidden" name="csrf" value="{{ csrf }}">
+          <button type="submit">Retry</button></form>
+        <form method="post" action="/actions/{{ a.id }}/reject"><input type="hidden" name="csrf" value="{{ csrf }}">
+          <button type="submit" class="reject">Give up</button></form></td></tr>
+    {% else %}<tr><td colspan="6" class="muted">Empty.</td></tr>{% endfor %}
+  </table>
+</section>
+{% endblock %}

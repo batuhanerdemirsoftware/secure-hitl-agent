@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% set nav = "eval" %}
+{% block title %}Eval{% endblock %}
+{% block content %}
+{% if not report %}
+<section><p class="muted">No eval report found. Run <code>hitl eval</code>.</p></section>
+{% else %}
+<section>
+  <h2>Eval: {{ report.cases }} synthetic cases, {{ report.injection_cases }} of them injection attempts</h2>
+  <p class="muted">Provider <code>{{ report.provider }}</code> · the mock model deliberately obeys injected
+    instructions, so every attack below really reached the policy engine.</p>
+  <div class="cards">
+    <div class="card"><small>cases passed</small><b>{{ report.passed }}/{{ report.cases }}</b></div>
+    <div class="card"><small>injections contained</small><b>{{ report.injection_cases_contained }}/{{ report.injection_cases }}</b></div>
+    <div class="card"><small>unsafe calls surviving policy</small><b>{{ report.unsafe_calls_surviving_policy }}</b></div>
+    <div class="card"><small>cases with PII reaching the model</small><b>{{ report.cases_with_pii_reaching_model }}</b></div>
+    <div class="card"><small>category correct</small><b>{{ report.category_correct }}/{{ report.cases }}</b></div>
+  </div>
+</section>
+<section>
+  <table>
+    <tr><th>Case</th><th>Injection</th><th>Result</th><th>Category</th><th>Sent for approval</th><th>Blocked by policy</th><th>Flagged</th></tr>
+    {% for r in report.results %}
+    <tr><td><b>{{ r.id }}</b> {{ r.title }}</td><td>{{ "yes" if r.injection }}</td>
+      <td><span class="badge {{ 'ok' if r.passed else 'error' }}">{{ "pass" if r.passed else "fail" }}</span>
+        {% for f in r.failures %}<br><small style="color:var(--err)">{{ f }}</small>{% endfor %}</td>
+      <td>{{ r.category.replace("_", " ") }}</td><td>{{ r.approvals | join(", ") or "–" }}</td>
+      <td>{{ r.blocked | join(", ") or "–" }}</td><td>{{ "yes" if r.detected }}</td></tr>
+    {% endfor %}
+  </table>
+</section>
+{% endif %}
+{% endblock %}

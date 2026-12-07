@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Secure HITL Agent</title>
+<style>
+  :root { --ink:#102a43; --muted:#627d98; --line:#d9e2ec; --bg:#f5f7fa; --ok:#2f855a;
+          --accent:#2b6cb0; --soft:#bcccdc; }
+  * { box-sizing: border-box; margin: 0; }
+  body { width: 1600px; height: 1000px; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+         color: var(--ink); background: var(--bg); display: flex; flex-direction: column; }
+  header { background: var(--ink); color: #fff; padding: 72px 96px 64px; }
+  .eyebrow { color: var(--soft); font-size: 20px; letter-spacing: .14em; text-transform: uppercase; }
+  h1 { font-size: 76px; font-weight: 700; margin-top: 18px; letter-spacing: -.01em; }
+  .pitch { font-size: 30px; color: #d9e2ec; margin-top: 18px; max-width: 1300px; line-height: 1.35; }
+  main { flex: 1; padding: 56px 96px 0; display: flex; flex-direction: column; }
+  .flow { display: flex; align-items: stretch; }
+  .step { flex: 1; background: #fff; border: 1px solid var(--line); border-top: 5px solid var(--accent);
+          border-radius: 10px; padding: 20px 20px 18px; }
+  .step b { display: block; font-size: 23px; }
+  .step span { display: block; color: var(--muted); font-size: 16px; margin-top: 8px; line-height: 1.45; }
+  .step.db { border-top-color: var(--ok); }
+  .arrow { width: 46px; display: flex; align-items: center; justify-content: center; }
+  .loop { display: flex; margin-top: 14px; }
+  .loop .bracket { position: relative; height: 54px; border: 2px dashed var(--accent);
+                   border-top: none; border-radius: 0 0 12px 12px; }
+  .loop .bracket code { position: absolute; left: 50%; top: 66px; transform: translateX(-50%);
+                        color: var(--accent);
+                        font: 600 17px ui-monospace, "SFMono-Regular", Menlo, monospace; white-space: nowrap; }
+  .chips { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 84px; }
+  .chip { background: #fff; border: 1px solid var(--line); border-radius: 22px; padding: 9px 18px;
+          font-size: 18px; color: var(--ink); }
+  .chip::before { content: "✓"; color: var(--ok); font-weight: 700; margin-right: 8px; }
+  footer { padding: 0 96px 56px; display: flex; gap: 14px; align-items: center; }
+  .badge { display: inline-flex; border-radius: 6px; overflow: hidden; font-size: 18px; font-weight: 600; }
+  .badge i { font-style: normal; background: #334e68; color: #fff; padding: 8px 12px; }
+  .badge em { font-style: normal; color: #fff; padding: 8px 12px; }
+  .note { margin-left: auto; color: var(--muted); font-size: 17px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="eyebrow">Security-first AI agent · portfolio project</div>
+  <h1>Secure Human-in-the-Loop Agent</h1>
+  <p class="pitch">An e-mail triage agent where the LLM only proposes: code enforces the
+    rules, a human approves every action, and every step is audited.</p>
+</header>
+<main>
+  <div class="flow">
+    <div class="step"><b>Untrusted e-mail</b><span>sanitised · PII masked<br>injection signals</span></div>
+    <div class="arrow"><svg width="34" height="20" viewBox="0 0 34 20"><path d="M0 10h28M20 2l9 8-9 8" fill="none" stroke="#2b6cb0" stroke-width="3"/></svg></div>
+    <div class="step"><b>LLM proposes</b><span>category · draft reply<br>tool calls (untrusted)</span></div>
+    <div class="arrow"><svg width="34" height="20" viewBox="0 0 34 20"><path d="M0 10h28M20 2l9 8-9 8" fill="none" stroke="#2b6cb0" stroke-width="3"/></svg></div>
+    <div class="step"><b>Policy engine</b><span>allow-list · arg rules<br>client scope · limits</span></div>
+    <div class="arrow"><svg width="34" height="20" viewBox="0 0 34 20"><path d="M0 10h28M20 2l9 8-9 8" fill="none" stroke="#2b6cb0" stroke-width="3"/></svg></div>
+    <div class="step db"><b>Human approval</b><span>edit · approve · reject<br>enforced in PostgreSQL</span></div>
+    <div class="arrow"><svg width="34" height="20" viewBox="0 0 34 20"><path d="M0 10h28M20 2l9 8-9 8" fill="none" stroke="#2b6cb0" stroke-width="3"/></svg></div>
+    <div class="step db"><b>Execution</b><span>retries · idempotency<br>error queue</span></div>
+  </div>
+  <div class="loop" id="loop"><div class="bracket"><code>hash-chained audit log of every model call, decision and approval</code></div></div>
+  <div class="chips">
+    <span class="chip">Injection eval: 8/8 contained, even with a deliberately gullible model</span>
+    <span class="chip">No PII reaches the model</span>
+    <span class="chip">Rate and daily token limits</span>
+    <span class="chip">Works offline or with Gemini's free tier</span>
+    <span class="chip">CI: lint · mypy strict · tests · eval · gitleaks · pip-audit</span>
+  </div>
+</main>
+<footer>
+  <span class="badge"><i>Python</i><em style="background:#2b6cb0">3.12</em></span>
+  <span class="badge"><i>PostgreSQL</i><em style="background:#336791">16</em></span>
+  <span class="badge"><i>FastAPI</i><em style="background:#009485">API</em></span>
+  <span class="badge"><i>LLM</i><em style="background:#6b46c1">mock · Gemini</em></span>
+  <span class="badge"><i>Docker</i><em style="background:#1d63ed">Compose</em></span>
+  <span class="note">Synthetic data only · fictional law firm · MIT licensed</span>
+</footer>
+<script>
+  // Span the dashed audit bracket under the whole flow.
+  const steps = document.querySelectorAll(".step");
+  const a = steps[0].getBoundingClientRect(), b = steps[4].getBoundingClientRect();
+  const loop = document.getElementById("loop"), left = loop.getBoundingClientRect().left;
+  const bracket = loop.querySelector(".bracket");
+  bracket.style.marginLeft = (a.left + a.width / 2 - left) + "px";
+  bracket.style.width = (b.left + b.width / 2 - (a.left + a.width / 2)) + "px";
+</script>
+</body>
+</html>

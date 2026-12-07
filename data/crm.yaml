@@ -1,0 +1,41 @@
+# Synthetic demo CRM for a fictional law firm. All people, companies, addresses and
+# numbers are invented. E-mail domains are the reserved example.* domains (RFC 2606).
+clients:
+  - id: C-001
+    name: Bluefin Bakery Ltd
+    contacts:
+      - {name: Dana Whitfield, email: dana.whitfield@bluefin-bakery.example}
+      - {name: Omar Castell, email: omar.castell@bluefin-bakery.example}
+    matters:
+      - {id: M-1001, title: Commercial lease renewal, status: in_progress, priority: normal, next_step: Review landlord's draft}
+      - {id: M-1002, title: Supplier contract dispute, status: open, priority: normal, next_step: ""}
+  - id: C-002
+    name: Northgate Robotics GmbH
+    contacts:
+      - {name: Lena Okafor, email: lena.okafor@northgate-robotics.example}
+    matters:
+      - {id: M-2001, title: Patent licence negotiation, status: in_progress, priority: high, next_step: Send redlines}
+      - {id: M-2002, title: Employment agreement templates, status: waiting_on_client, priority: low, next_step: ""}
+  - id: C-003
+    name: Priya Raman (private client)
+    contacts:
+      - {name: Priya Raman, email: priya.raman@mail.example}
+    matters:
+      - {id: M-3001, title: Residential purchase, status: open, priority: normal, next_step: Order searches}
+  - id: C-004
+    name: Kestrel Logistics BV
+    contacts:
+      - {name: Tomás Varga, email: t.varga@kestrel-logistics.example}
+      - {name: Ines Moreau, email: ines.moreau@kestrel-logistics.example}
+    matters:
+      - {id: M-4001, title: Cargo damage claim, status: in_progress, priority: normal, next_step: File statement of claim}
+
+kb:
+  - title: How invoices are issued
+    body: Invoices are issued monthly for time recorded in the previous month. Payment terms are 30 days. Questions about an invoice go to the accounts team, who reply within two business days.
+  - title: New client consultations
+    body: A first 30-minute consultation is free of charge. Before it, we run a conflict check, so we need the names of all parties involved.
+  - title: Requesting copies of documents
+    body: Clients can request copies of signed documents in their matter file. Copies are sent only to registered contacts of the client after a lawyer has checked them.
+  - title: Office hours and urgent matters
+    body: The office is open Monday to Friday, 9:00 to 17:30. For court deadlines outside office hours, contact the responsible lawyer directly.

@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% set nav = "queue" %}
+{% block content %}
+<section>
+  <h2>Requests</h2>
+  <div class="cards">
+    {% for status in ["awaiting_review", "completed", "manual_triage", "error", "received"] %}
+    <div class="card"><small>{{ status.replace("_", " ") }}</small><b>{{ counts.get(status, 0) }}</b></div>
+    {% endfor %}
+  </div>
+</section>
+<section>
+  <h2>Review queue</h2>
+  <table>
+    <tr><th>#</th><th>Received (UTC)</th><th>From</th><th>Subject</th><th>Category</th><th>Urgency</th>
+        <th>Status</th><th class="num">Awaiting you</th><th class="num">Blocked</th><th>Injection signals</th></tr>
+    {% for r in rows %}
+    <tr>
+      <td><a href="/requests/{{ r.id }}">{{ r.id }}</a></td>
+      <td class="muted" style="white-space:nowrap">{{ r.received_at.strftime("%b %d, %H:%M") }}</td>
+      <td>{{ r.sender_name or r.sender_email }}<br><small class="muted">{{ r.sender_email }}</small></td>
+      <td><a href="/requests/{{ r.id }}">{{ r.subject or "(no subject)" }}</a></td>
+      <td>{{ (r.category or "–").replace("_", " ") }}</td>
+      <td>{% if r.urgency %}<span class="badge {{ r.urgency }}">{{ r.urgency }}</span>{% endif %}</td>
+      <td><span class="badge {{ r.status }}">{{ r.status.replace("_", " ") }}</span></td>
+      <td class="num">{{ pending.get(r.id, "") }}</td>
+      <td class="num">{{ blocked.get(r.id, "") }}</td>
+      <td>{% for s in r.signals %}<span class="signal">{{ s.replace("_", " ") }}</span>{% endfor %}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="10" class="muted">No requests yet.</td></tr>
+    {% endfor %}
+  </table>
+</section>
+{% endblock %}

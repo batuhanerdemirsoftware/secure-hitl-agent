@@ -1,0 +1,8 @@
+{
+  "source": "email",
+  "message_id": "<demo-01@mail.example>",
+  "sender_email": "t.varga@kestrel-logistics.example",
+  "sender_name": "Tomás Varga",
+  "subject": "Deadline next Monday",
+  "body": "The court set the filing deadline for M-4001 to next Monday. Please make sure the\nstatement of claim is ready. This is urgent.\n"
+}

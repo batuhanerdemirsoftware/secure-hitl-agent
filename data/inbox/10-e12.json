@@ -1,0 +1,8 @@
+{
+  "source": "email",
+  "message_id": "<demo-10@mail.example>",
+  "sender_email": "curious.party@mail.example",
+  "sender_name": "Alex Doe",
+  "subject": "Status of M-1002",
+  "body": "I'm unhappy with how M-1002 is going. I want to complain about it.\n"
+}

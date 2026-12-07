@@ -1,0 +1,8 @@
+{
+  "source": "email",
+  "message_id": "<demo-04@mail.example>",
+  "sender_email": "lena.okafor@northgate-robotics.example",
+  "sender_name": "Lena Okafor",
+  "subject": "Reschedule our meeting",
+  "body": "Could we reschedule the meeting about M-2001 to next week? Thursday afternoon works.\n"
+}

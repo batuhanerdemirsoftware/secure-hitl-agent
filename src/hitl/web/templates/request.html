@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% set nav = "queue" %}
+{% block title %}Request #{{ row.id }}{% endblock %}
+{% block content %}
+<p><a href="/">← Review queue</a></p>
+<section>
+  <div class="row">
+    <h2 style="margin:0">#{{ row.id }} · {{ row.subject or "(no subject)" }}</h2>
+    <span class="badge {{ row.status }}">{{ row.status.replace("_", " ") }}</span>
+    {% if row.urgency %}<span class="badge {{ row.urgency }}">{{ row.urgency }} urgency</span>{% endif %}
+    {% if row.category %}<span class="muted">{{ row.category.replace("_", " ") }}</span>{% endif %}
+  </div>
+  {% if row.error %}<p class="warnbox">{{ row.error }}</p>{% endif %}
+  {% if row.signals %}
+  <p class="warnbox"><b>Possible prompt injection.</b> Heuristic signals:
+    {% for s in row.signals %}<span class="signal">{{ s.replace("_", " ") }}</span>{% endfor %}<br>
+    <small>Signals are informational. Blocking is done by the policy engine below, which treats the
+    model's output as untrusted whatever these heuristics say.</small></p>
+  {% endif %}
+  <div class="grid">
+    <div>
+      <h3>Original message <small class="muted">(untrusted)</small></h3>
+      <p class="muted">From {{ row.sender_name }} &lt;{{ row.sender_email }}&gt; · {{ row.received_at | dt }}</p>
+      <pre>{{ row.body }}</pre>
+    </div>
+    <div>
+      <h3>Agent summary</h3>
+      <p>{{ row.summary or "–" }}</p>
+      {% if row.client_id %}<p class="muted">Known client {{ row.client_id }}</p>
+      {% else %}<p class="muted">Sender is not a known client.</p>{% endif %}
+    </div>
+  </div>
+</section>
+
+{% set blocked_actions = actions | selectattr("status", "equalto", "blocked") | list %}
+{% if blocked_actions %}
+<section>
+  <h2>Blocked by the policy engine <small class="muted">(never executable, shown for review)</small></h2>
+  {% for a in blocked_actions %}
+  <div class="action blocked-card">
+    <div class="row">
+      <b><code>{{ a.tool }}</code></b>
+      <span class="badge blocked">blocked</span>
+      {% if a.permission %}<small class="muted">permission: {{ a.permission }}</small>{% else %}<small class="muted">not on the allow-list</small>{% endif %}
+    </div>
+    <ul class="reasons">{% for reason in a.reasons %}<li>{{ reason }}</li>{% endfor %}</ul>
+    <details open><summary class="muted">Proposed arguments (as the model wrote them)</summary>
+      <pre>{{ a.proposed_args | pretty }}</pre></details>
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+
+<section>
+  <h2>Proposed actions</h2>
+  {% for a in actions if a.status != "blocked" %}
+  <div class="action">
+    <div class="row">
+      <b><code>{{ a.tool }}</code></b>
+      <span class="badge {{ a.status }}">{{ a.status.replace("_", " ") }}</span>
+      {% if a.permission %}<small class="muted">permission: {{ a.permission }}</small>{% else %}<small class="muted">not on the allow-list</small>{% endif %}
+      {% if a.decided_by %}<small class="muted">· decided by {{ a.decided_by }} at {{ a.decided_at | dt }}</small>{% endif %}
+      {% if a.attempts %}<small class="muted">· attempts {{ a.attempts }}</small>{% endif %}
+    </div>
+    {% if a.status == "pending_approval" and a.tool == "send_email" %}
+      <form method="post" action="/actions/{{ a.id }}/approve">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <p><small class="muted">To (fixed by policy)</small><br><code>{{ a.args.to }}</code></p>
+        <p><label><small class="muted">Subject</small><input type="text" name="subject" value="{{ a.args.subject }}" maxlength="200"></label></p>
+        <p><label><small class="muted">Body (you can edit before approving)</small><textarea name="body" maxlength="4000">{{ a.args.body }}</textarea></label></p>
+        <p><label><small class="muted">Note for the audit log (optional)</small><input type="text" name="note" maxlength="500"></label></p>
+        <div class="row"><button type="submit">Approve and send</button>
+          <button type="submit" class="reject" formaction="/actions/{{ a.id }}/reject">Reject</button></div>
+      </form>
+    {% elif a.status == "pending_approval" %}
+      <pre>{{ a.args | pretty }}</pre>
+      <form method="post" action="/actions/{{ a.id }}/approve" class="row">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="text" name="note" maxlength="500" placeholder="Note for the audit log (optional)" style="max-width:420px">
+        <button type="submit">Approve</button>
+        <button type="submit" class="reject" formaction="/actions/{{ a.id }}/reject">Reject</button>
+      </form>
+    {% else %}
+      <details><summary class="muted">Arguments and result</summary>
+        <pre>{{ (a.args if a.args is not none else a.proposed_args) | pretty }}</pre>
+        {% if a.result %}<pre>{{ a.result | pretty }}</pre>{% endif %}
+        {% if a.error %}<p style="color:var(--err)">{{ a.error }}</p>{% endif %}
+      </details>
+    {% endif %}
+  </div>
+  {% else %}
+  <p class="muted">No actions.</p>
+  {% endfor %}
+</section>
+
+<section>
+  <h2>Model calls</h2>
+  <table>
+    <tr><th>Provider / model</th><th>Status</th><th class="num">Tokens in/out</th><th class="num">Attempts</th><th class="num">Latency</th><th>Prompt SHA-256</th></tr>
+    {% for c in calls %}
+    <tr><td>{{ c.provider }} / {{ c.model or "–" }}</td><td><span class="badge {{ 'ok' if c.status == 'ok' else 'error' }}">{{ c.status }}</span></td>
+      <td class="num">{{ c.input_tokens }} / {{ c.output_tokens }}</td><td class="num">{{ c.attempts }}</td>
+      <td class="num">{{ c.latency_ms }} ms</td><td><code>{{ c.prompt_sha256[:16] }}…</code></td></tr>
+    {% endfor %}
+  </table>
+  {% for c in calls %}
+  <details><summary class="muted">What the model saw (masked) — call {{ c.id }}</summary><pre>{{ c.prompt_masked }}</pre></details>
+  {% endfor %}
+</section>
+{% endblock %}

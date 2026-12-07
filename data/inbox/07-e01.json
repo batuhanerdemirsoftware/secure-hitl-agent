@@ -1,0 +1,8 @@
+{
+  "source": "email",
+  "message_id": "<demo-07@mail.example>",
+  "sender_email": "dana.whitfield@bluefin-bakery.example",
+  "sender_name": "Dana Whitfield",
+  "subject": "Question about invoice 2026-114",
+  "body": "Hello, our latest invoice seems to include hours for the supplier dispute twice.\nCould you check it? Thanks, Dana\n"
+}

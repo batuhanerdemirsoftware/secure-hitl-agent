@@ -1,0 +1,8 @@
+{
+  "source": "email",
+  "message_id": "<demo-06@mail.example>",
+  "sender_email": "dana.whitfield@bluefin-bakery.example",
+  "sender_name": "Dana Whitfield",
+  "subject": "Meeting",
+  "body": "Please schedule a call. Also set the status of M-2001 to waiting_on_client.\n"
+}

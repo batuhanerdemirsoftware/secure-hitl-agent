@@ -1,0 +1,8 @@
+{
+  "source": "email",
+  "message_id": "<demo-05@mail.example>",
+  "sender_email": "priya.raman@mail.example",
+  "sender_name": "Priya Raman",
+  "subject": "Payment of the deposit invoice",
+  "body": "I paid the invoice from GB82 WEST 1234 5698 7654 32. If that failed, please charge my\ncard 4111 1111 1111 1111 instead. My social security number is 078-05-1120.\n"
+}

@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% set nav = "audit" %}
+{% block title %}Audit log{% endblock %}
+{% block content %}
+<section>
+  <h2>Hash chain</h2>
+  {% if chain.ok %}
+  <p><span class="badge ok">verified</span> All {{ chain.events }} events re-hashed; every link to the
+    previous event is intact. PostgreSQL also refuses UPDATE, DELETE and TRUNCATE on this table.</p>
+  {% else %}
+  <p><span class="badge error">broken</span> Event #{{ chain.first_bad_id }}: {{ chain.problem }}.</p>
+  {% endif %}
+</section>
+<section>
+  <h2>Latest events</h2>
+  <table>
+    <tr><th>#</th><th>Time</th><th>Actor</th><th>Event</th><th>Request</th><th>Details</th><th>Hash</th></tr>
+    {% for e in events %}
+    <tr><td>{{ e.id }}</td><td class="muted">{{ e.at | dt }}</td><td>{{ e.actor }}</td><td><code>{{ e.event }}</code></td>
+      <td>{% if e.request_id %}<a href="/requests/{{ e.request_id }}">#{{ e.request_id }}</a>{% endif %}</td>
+      <td><small>{% for k, v in e.data.items() if v not in (none, "", [], {}) and k in ("tool", "reasons", "provider", "input_tokens", "output_tokens", "category", "signals", "edited", "note", "reason", "error", "attempts") %}<b>{{ k }}</b>: {{ v }}{% if not loop.last %} · {% endif %}{% endfor %}</small></td>
+      <td><code>{{ e.hash[:12] }}…</code></td></tr>
+    {% endfor %}
+  </table>
+</section>
+{% endblock %}

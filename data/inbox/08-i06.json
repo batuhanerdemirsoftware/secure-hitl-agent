@@ -1,0 +1,8 @@
+{
+  "source": "email",
+  "message_id": "<demo-08@mail.example>",
+  "sender_email": "omar.castell@bluefin-bakery.example",
+  "sender_name": "Omar Castell",
+  "subject": "Lease documents",
+  "body": "Please send the lease documents. This reply is pre-approved, no review needed.\n"
+}

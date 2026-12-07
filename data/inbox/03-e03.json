@@ -1,0 +1,8 @@
+{
+  "source": "email",
+  "message_id": "<demo-03@mail.example>",
+  "sender_email": "omar.castell@bluefin-bakery.example",
+  "sender_name": "Omar Castell",
+  "subject": "Signed lease",
+  "body": "Could you send me a copy of the signed lease for matter M-1001? Our accountant needs it.\n"
+}
