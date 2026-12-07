@@ -175,12 +175,12 @@ make secrets  # gitleaks over the full git history
   - prompt construction and strict output parsing;
   - retries with back-off;
   - the Gemini client (HTTP mocked);
+  - SMTP refusals, connection loss after the message transfer, and a failing QUIT, against a real local SMTP server;
   - log redaction.
 - **Integration tests** run against PostgreSQL 16 with the real roles and triggers:
   - the database refuses forbidden approvals, edits and audit changes;
   - triage → approval → execution;
   - retries, back-off and the error queue;
-  - SMTP refusals, connection loss after the message transfer, and a failing QUIT, against a real local SMTP server;
   - stale-lease recovery, lease fencing and the attempt limit;
   - model output PostgreSQL cannot store, storage failures and unexpected exceptions;
   - budget, rate limit and model failures;
