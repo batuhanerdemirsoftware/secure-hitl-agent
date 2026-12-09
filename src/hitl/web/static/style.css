@@ -1,0 +1,135 @@
+/* Secure HITL Agent: "the model drafts in pencil, a person signs in ink".
+   Model proposals are graphite with dashed rules; anything a person approved or the
+   worker executed is iron-gall ink with a solid rule; policy blocks are seal red. Libre
+   Caslon (legal documents), Familjen Grotesk (interface) and Courier Prime (the
+   typewritten record: hashes and the audit chain), all SIL OFL, self-hosted. */
+
+@font-face { font-family: "Libre Caslon Text"; font-weight: 400; font-display: swap;
+  src: url("fonts/libre-caslon-text-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Libre Caslon Text"; font-weight: 400; font-style: italic; font-display: swap;
+  src: url("fonts/libre-caslon-text-latin-400-italic.woff2") format("woff2"); }
+@font-face { font-family: "Libre Caslon Text"; font-weight: 700; font-display: swap;
+  src: url("fonts/libre-caslon-text-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: "Familjen Grotesk"; font-weight: 400 700; font-display: swap;
+  src: url("fonts/familjen-grotesk-latin-wght-normal.woff2") format("woff2"); }
+@font-face { font-family: "Courier Prime"; font-weight: 400; font-display: swap;
+  src: url("fonts/courier-prime-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Courier Prime"; font-weight: 700; font-display: swap;
+  src: url("fonts/courier-prime-latin-700-normal.woff2") format("woff2"); }
+
+:root {
+  --paper: #f1f2ee;      /* cool file paper */
+  --leaf: #fbfbf8;       /* a single sheet */
+  --library: #1f3a30;    /* law-library green chrome */
+  --library-ink: #d8e4dc;
+  --ink: #1d2d44;        /* iron-gall ink: decisions by people, executed actions */
+  --text: #22262b;
+  --pencil: #5c6168;     /* the model's drafts; 5.6:1 on paper */
+  --rule: #c9ccc6;
+  --seal: #a12a1c;       /* blocked by policy */
+  --seal-soft: #f7e3df;
+  --amber: #7d5300;      /* waiting for a person; 6.1:1 on paper */
+  --amber-soft: #f6ead0;
+  --ok: #285e3c;
+  --serif: "Libre Caslon Text", Georgia, serif;
+  --sans: "Familjen Grotesk", "Segoe UI", sans-serif;
+  --type: "Courier Prime", "Courier New", monospace;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; font: 400 16px/1.55 var(--sans); color: var(--text); background: var(--paper); }
+a { color: var(--ink); text-underline-offset: 3px; }
+a:hover { color: var(--seal); }
+:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
+code, pre { font-family: var(--type); }
+code { font-size: .95em; }
+
+/* Chrome: the firm's letterhead in library green */
+header.firm { background: var(--library); color: var(--library-ink); display: flex; align-items: center;
+  gap: 26px; padding: 14px 36px; flex-wrap: wrap; }
+header.firm h1 { margin: 0; font: 700 23px/1.1 var(--serif); color: #fff; }
+header.firm .sub { font-size: 14px; }
+header.firm nav { display: flex; gap: 4px; }
+header.firm nav a { color: var(--library-ink); text-decoration: none; font-weight: 500; font-size: 15px;
+  padding: 7px 12px; border-radius: 3px; }
+header.firm nav a:hover { color: #fff; background: rgb(255 255 255 / .08); }
+header.firm nav a.on { color: var(--library); background: var(--paper); }
+header.firm form { margin-left: auto; display: flex; gap: 12px; align-items: center; font-size: 14px; }
+header.firm form button { background: transparent; color: #fff; border: 1.5px solid var(--library-ink);
+  padding: 5px 12px; font-size: 14px; }
+
+main { padding: 28px 36px 48px; max-width: 1360px; margin: 0 auto; }
+section { background: var(--leaf); border: 1px solid var(--rule); padding: 22px 26px; margin-bottom: 22px;
+  box-shadow: 0 1px 0 var(--rule); }
+h2 { font: 700 24px/1.25 var(--serif); margin: 0 0 14px; color: var(--ink); }
+h2 small, h3 small { font: 400 15px/1.3 var(--sans); }
+h3 { font: 700 18px/1.3 var(--serif); margin: 0 0 8px; color: var(--ink); }
+.muted { color: var(--pencil); }
+
+/* Tables: a docket */
+table { width: 100%; border-collapse: collapse; font-size: 15px; }
+th, td { text-align: left; padding: 10px 10px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font: 600 14px/1.3 var(--sans); color: var(--pencil); border-bottom: 2px solid var(--ink); }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Status marks: text plus a mark that says who acted. */
+.badge { display: inline-block; font: 600 13px/1.2 var(--sans); padding: 3px 9px; white-space: nowrap;
+  border: 1.5px solid currentColor; border-radius: 2px; background: var(--leaf); }
+.awaiting_review, .pending_approval, .manual_triage, .high { color: var(--amber); background: var(--amber-soft); }
+.pending_approval { border-style: dashed; }
+.ok, .completed, .done, .auto_done, .approved { color: var(--ok); }
+.approved, .done { color: var(--ink); }
+.blocked, .error, .failed, .unknown, .rejected, .auto_failed { color: var(--seal); background: var(--seal-soft); }
+.received, .processing, .normal, .low, .executing { color: var(--pencil); }
+
+/* Counters: docket tallies */
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0;
+  border-top: 2px solid var(--ink); border-bottom: 1px solid var(--rule); }
+.card { padding: 12px 18px; border-right: 1px solid var(--rule); }
+.card:last-child { border-right: 0; }
+.card b { display: block; font: 700 40px/1.1 var(--serif); color: var(--ink); font-variant-numeric: lining-nums; }
+.card small { color: var(--pencil); font-size: 14px; }
+
+.flash { background: var(--leaf); border: 1.5px solid var(--ink); border-left-width: 6px; padding: 10px 16px; margin-bottom: 18px; }
+.warnbox { background: var(--amber-soft); border: 1.5px solid var(--amber); padding: 12px 16px; }
+pre { background: #fff; border: 1px solid var(--rule); padding: 12px 14px; white-space: pre-wrap;
+  word-break: break-word; font-size: 15px; line-height: 1.5; margin: 6px 0; }
+
+button { font: 600 15px/1 var(--sans); padding: 10px 18px; border: 1.5px solid var(--ink); border-radius: 2px;
+  background: var(--ink); color: #fff; cursor: pointer; }
+button:hover { background: #10192a; }
+button.reject { background: var(--leaf); color: var(--seal); border-color: var(--seal); }
+button.reject:hover { background: var(--seal-soft); }
+input[type=text], input[type=password], textarea { width: 100%; padding: 9px 11px; border: 1.5px solid #8a8f95;
+  border-radius: 2px; font: inherit; background: #fff; color: var(--text); }
+textarea { min-height: 160px; font-family: var(--serif); line-height: 1.6; }
+
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+
+/* Actions: pencil while proposed, ink once a person or the worker has acted, seal when blocked */
+.action { border: 1.5px dashed var(--pencil); padding: 14px 18px; margin-bottom: 14px; background: #fff; position: relative; }
+.action.done-card { border-style: solid; border-color: var(--ink); }
+.action.blocked-card { border: 2px solid var(--seal); background: var(--seal-soft); }
+.action.blocked-card::after { content: "blocked by policy"; position: absolute; right: 14px; top: 12px;
+  font: 700 14px/1 var(--type); color: var(--seal); border: 2px solid var(--seal); padding: 5px 8px; transform: rotate(-4deg); }
+.action code { font-size: 16px; }
+ul.reasons { margin: 6px 0 0; padding-left: 20px; color: var(--seal); font-weight: 500; }
+.signal { display: inline-block; background: var(--leaf); border: 1.5px solid var(--amber); color: var(--amber);
+  font: 600 13px/1.3 var(--sans); padding: 1px 7px; margin: 0 4px 4px 0; }
+details summary { cursor: pointer; }
+
+/* The typewritten record */
+.chain td code, .hash { font-family: var(--type); color: var(--ink); }
+.chain td { font-size: 14px; }
+.chain td:first-child { font-family: var(--type); }
+
+.login { max-width: 440px; margin: 64px auto; }
+
+@media (max-width: 860px) {
+  header.firm { padding: 12px 18px; gap: 12px; }
+  header.firm form { margin-left: 0; }
+  main { padding: 18px; }
+  .grid { grid-template-columns: 1fr; }
+  section { overflow-x: auto; }
+}

@@ -217,4 +217,4 @@ make secrets  # gitleaks over the full git history
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). Fonts: Libre Caslon Text, Familjen Grotesk and Courier Prime, SIL Open Font License (`src/hitl/web/static/fonts`).

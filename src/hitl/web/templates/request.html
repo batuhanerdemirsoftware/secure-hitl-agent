@@ -55,7 +55,7 @@
 <section>
   <h2>Proposed actions</h2>
   {% for a in actions if a.status != "blocked" %}
-  <div class="action">
+  <div class="action{{ ' done-card' if a.status in ('approved', 'done', 'auto_done', 'executing') }}">
     <div class="row">
       <b><code>{{ a.tool }}</code></b>
       <span class="badge {{ a.status }}">{{ a.status.replace("_", " ") }}</span>

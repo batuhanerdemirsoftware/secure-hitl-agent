@@ -67,6 +67,13 @@ def test_pages_require_login_and_bad_passwords_are_throttled(client: TestClient)
     assert "Too many attempts" in login(client).text  # even the right password is refused now
 
 
+def test_stylesheet_and_fonts_are_served_without_login(client: TestClient) -> None:
+    css = client.get("/static/style.css")
+    assert css.status_code == 200 and "Courier Prime" in css.text
+    assert "content-security-policy" in css.headers
+    assert client.get("/static/fonts/courier-prime-latin-400-normal.woff2").status_code == 200
+
+
 def test_csrf_is_required_for_every_post(reviewer: TestClient) -> None:
     for path in ("/actions/1/approve", "/actions/1/reject", "/requests/1/retry", "/logout"):
         assert reviewer.post(path, data={"csrf": "forged"}).status_code == 403

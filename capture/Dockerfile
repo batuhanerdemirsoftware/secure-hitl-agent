@@ -7,5 +7,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
 RUN pip install --no-cache-dir playwright==1.57.0
 WORKDIR /srv
 COPY capture.py cover.html ./
+COPY fonts ./fonts
 USER pwuser
 CMD ["python", "capture.py", "--help"]

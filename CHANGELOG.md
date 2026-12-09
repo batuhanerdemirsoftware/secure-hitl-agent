@@ -4,6 +4,12 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- New review UI design ("the model drafts in pencil, a person signs in ink"): proposed actions in dashed graphite, approved and executed ones in ink, policy blocks stamped in seal red, the audit chain set in a typewriter face; self-hosted OFL fonts (Libre Caslon Text, Familjen Grotesk, Courier Prime) served from `/static`, inline styles moved to one stylesheet.
+- New portfolio cover built from eval case I01 and the real audit event names; screenshots and demo GIF recaptured.
+
 ## [0.1.0] - 2026-12-07
 
 ### Added

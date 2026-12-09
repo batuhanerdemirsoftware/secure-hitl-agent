@@ -13,7 +13,7 @@
 </section>
 <section>
   <h2>Latest events</h2>
-  <table>
+  <table class="chain">
     <tr><th>#</th><th>Time</th><th>Actor</th><th>Event</th><th>Request</th><th>Details</th><th>Hash</th></tr>
     {% for e in events %}
     <tr><td>{{ e.id }}</td><td class="muted">{{ e.at | dt }}</td><td>{{ e.actor }}</td><td><code>{{ e.event }}</code></td>

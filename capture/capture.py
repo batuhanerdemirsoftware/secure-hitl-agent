@@ -8,6 +8,7 @@ Runs inside the `capture` container and may only reach the compose service `web`
 
 from __future__ import annotations
 
+import base64
 import os
 import shutil
 import subprocess
@@ -67,13 +68,38 @@ def _context(browser: object, **kwargs: object) -> BrowserContext:
     return context
 
 
+FONTS = Path(__file__).parent / "fonts"
+FACES = [
+    ("Libre Caslon Text", "400", "normal", "libre-caslon-text-latin-400-normal"),
+    ("Libre Caslon Text", "400", "italic", "libre-caslon-text-latin-400-italic"),
+    ("Libre Caslon Text", "700", "normal", "libre-caslon-text-latin-700-normal"),
+    ("Familjen Grotesk", "400 700", "normal", "familjen-grotesk-latin-wght-normal"),
+    ("Courier Prime", "400", "normal", "courier-prime-latin-400-normal"),
+    ("Courier Prime", "700", "normal", "courier-prime-latin-700-normal"),
+]
+
+
+def _font_faces() -> str:
+    """@font-face rules with the bundled OFL fonts inlined (the cover makes no requests)."""
+    rules = []
+    for family, weight, style, name in FACES:
+        data = base64.b64encode((FONTS / f"{name}.woff2").read_bytes()).decode()
+        rules.append(
+            f'@font-face {{ font-family: "{family}"; font-weight: {weight}; font-style: {style}; '
+            f'src: url(data:font/woff2;base64,{data}) format("woff2"); }}'
+        )
+    return "\n".join(rules)
+
+
 def cover(out: Path) -> None:
     """Portfolio cover rendered from the bundled static HTML (makes no requests)."""
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
         page = browser.new_page(viewport=SIZE)
         page.route("**/*", lambda route: route.abort())
-        page.set_content((Path(__file__).parent / "cover.html").read_text(encoding="utf-8"))
+        html = (Path(__file__).parent / "cover.html").read_text(encoding="utf-8")
+        page.set_content(html.replace("/*FONTS*/", _font_faces()))
+        page.evaluate("document.fonts.ready")
         page.screenshot(path=out / "00-cover.png")
         browser.close()
 
